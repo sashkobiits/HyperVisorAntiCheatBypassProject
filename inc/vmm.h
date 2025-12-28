@@ -1,0 +1,108 @@
+#pragma once
+#include <stdint.h>
+#include <ntddk.h>
+
+// --- Constants ---
+#define HYPERVISOR_STACK_SIZE 0x6000
+#define VMX_VMCS_SIZE 0x1000
+#define VMXON_SIZE VMX_VMCS_SIZE
+#define VMCS_SIZE VMX_VMCS_SIZE
+#define VMM_STACK_SIZE HYPERVISOR_STACK_SIZE
+
+#define MSR_IA32_VMX_BASIC 0x480
+
+// VMX Exit Reasons
+#define EXIT_REASON_EXTERNAL_INTERRUPT 1
+#define EXIT_REASON_CPUID 10
+#define EXIT_REASON_VMCALL 18
+#define EXIT_REASON_MONITOR_TRAP_FLAG 37
+#define EXIT_REASON_EPT_VIOLATION 48
+#define EXIT_REASON_VMX_PREEMPTION_TIMER 52
+
+// VMCS Fields
+#define VMCS_GUEST_PHYSICAL_ADDRESS 0x2400
+#define VMCS_TSC_OFFSET 0x2010
+#define VMCS_CTRL_PROCESSOR_BASED_VM_EXECUTION_CONTROLS 0x4002
+#define VMCS_CTRL_VM_ENTRY_INTR_INFO_FIELD 0x4016
+#define VMCS_EXIT_REASON 0x4402
+#define VMCS_VM_EXIT_INTR_INFO 0x4404
+#define VMCS_CTRL_VM_ENTRY_INSTRUCTION_LENGTH 0x440C
+#define VMCS_GUEST_RIP 0x681E
+#define VMCS_CTRL_EPT_POINTER 0x201A
+
+#define VMCS_CTRL_PIN_BASED_VM_EXECUTION_CONTROLS 0x4000
+#define VMCS_CTRL_SECONDARY_VM_EXECUTION_CONTROLS 0x401E
+#define VMCS_CTRL_VM_EXIT_CONTROLS 0x400C
+#define VMCS_CTRL_VM_ENTRY_CONTROLS 0x4012
+
+#define VMCS_HOST_CR0 0x6C00
+#define VMCS_HOST_CR3 0x6C02
+#define VMCS_HOST_CR4 0x6C04
+#define VMCS_HOST_CS_SELECTOR 0x0C02
+#define VMCS_HOST_SS_SELECTOR 0x0C04
+#define VMCS_HOST_RSP 0x6C14
+
+#define VMCS_GUEST_CR0 0x6800
+#define VMCS_GUEST_CR3 0x6802
+#define VMCS_GUEST_CR4 0x6804
+#define VMCS_GUEST_DR7 0x681A
+#define VMCS_GUEST_GDTR_BASE 0x6816
+#define VMCS_GUEST_GDTR_LIMIT 0x4810
+#define VMCS_GUEST_IDTR_BASE 0x6818
+#define VMCS_GUEST_IDTR_LIMIT 0x4812
+#define VMCS_GUEST_RFLAGS 0x6820
+
+#define MSR_IA32_VMX_PINBASED_CTLS 0x481
+#define MSR_IA32_VMX_PROCBASED_CTLS 0x482
+#define MSR_IA32_VMX_EXIT_CTLS 0x483
+#define MSR_IA32_VMX_ENTRY_CTLS 0x484
+#define MSR_IA32_VMX_PROCBASED_CTLS2 0x48B
+
+#define PAGE_SIZE 4096
+
+// --- Structures ---
+
+// Guest Registers saved during VM Exit
+typedef struct _GUEST_REGS {
+    ULONG64 R15;
+    ULONG64 R14;
+    ULONG64 R13;
+    ULONG64 R12;
+    ULONG64 R11;
+    ULONG64 R10;
+    ULONG64 R9;
+    ULONG64 R8;
+    ULONG64 Rdi;
+    ULONG64 Rsi;
+    ULONG64 Rbp;
+    ULONG64 Rsp; 
+    ULONG64 Rbx;
+    ULONG64 Rdx;
+    ULONG64 Rcx;
+    ULONG64 Rax;
+} GUEST_REGS, *PGUEST_REGS;
+
+// VMM Context (Per Core)
+typedef struct _VMM_CONTEXT {
+    int ProcessorNumber;
+    
+    // Virtual Addresses (Host Pointers)
+    PVOID VmxonVirtual;
+    PVOID VmcsVirtual;
+    PVOID VmmStack;
+    UINT64 VmmStackLimit;
+
+    // Physical Addresses (for CPU)
+    UINT64 VmxonPhysical;
+    UINT64 VmcsPhysical;
+    
+    BOOLEAN VmxEnabled;
+
+    // Original State
+    ULONG64 GuestStack;
+} VMM_CONTEXT, *PVMM_CONTEXT;
+
+// --- Functions ---
+void EptSetPageAccess(ULONG64 PhysicalAddress, BOOLEAN AllowRead);
+void SetupVMCS(PVMM_CONTEXT Context, PVOID HostStack);
+void* SimpleAlloc(size_t size, UINT64* physAddr);

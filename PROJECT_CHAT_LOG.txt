@@ -1,0 +1,68 @@
+# Hypervisor Project - Development Chat Log
+# Date: Friday, December 26, 2025
+
+---
+
+## Part 1: The Initial Concept (Core Hiding)
+**User:** Can we hide cores without a VM by just tweaking Windows?
+**AI:** Yes, via `bcdedit /set numproc`, but it's dangerous. Windows sees the limited core count, but the hardware (CPUID) reports the true count. This mismatch is a major red flag for anti-cheats (System Integrity Violation). Also, waking up the "sleeping" cores requires a custom UEFI driver or Bootkit.
+
+## Part 2: The Hypervisor Solution
+**User:** Make a Hypervisor to run this with configurable cores.
+**AI:** Designed a Type-1 Hypervisor ("Blue Pill") skeleton.
+- **Architecture:** Windows runs as a Guest (Cores 0-5). The Cheat runs on the Host (Core 6-7).
+- **Issue:** The initial "Infinite Loop" design on the cheat core causes a `CLOCK_WATCHDOG_TIMEOUT` (BSOD) because Windows expects the core to respond to interrupts.
+
+## Part 3: Fixing the Crash (VMX Preemption)
+**User:** Make it functional for Windows 11.
+**AI:** Refactored the architecture to use **VMX Preemption Timer**.
+- **Change:** Instead of hijacking a core permanently (which crashes), the CPU "exits" Windows every few milliseconds.
+- **Benefit:** Windows remains stable. The mouse/keyboard work (Interrupt Injection implemented).
+- **Optimization:** Implemented a "Zero Jitter" Rate Limiter using RDTSC. The cheat only runs once per frame (~16ms), using <0.1% CPU to prevent FPS drops.
+
+## Part 4: True Isolation (Simulated DMA)
+**User:** I want the OS *not to see* the core, to simulate a DMA card.
+**AI:** Implemented **Hardware-Level Core Isolation**.
+1.  **Boot:** `bcdedit /set numproc 7` forces Windows to ignore Core 7.
+2.  **Driver:** Calculates the hidden core ID.
+3.  **APIC:** Sends `INIT-SIPI-SIPI` sequence to manually wake up the sleeping core from a halted state.
+4.  **Result:** Core 7 runs a custom bare-metal payload (CheatLoop), completely invisible to the Windows Scheduler.
+
+## Part 5: The "Hidden Core OS"
+**User:** Create a namespace/program for the hidden core with a UI overlay.
+**AI:** Built a mini-OS for the isolated core.
+- **`namespace DMA`:** Manually walks Page Tables (CR3 -> Physical) to read/write memory without Windows APIs.
+- **`Scheduler`:** A cooperative multitasking system (like Unity's `Time.deltaTime`) to run Wallhack and Aimbot pseudo-simultaneously.
+- **Overlay:** A Windows app that reads Shared Memory populated by the hidden core.
+
+## Part 6: Evasion & Security
+**User:** Will this bypass anti-cheats?
+**AI:** 
+- **Memory Scanners:** Yes. The cheat memory is physically isolated.
+- **Integrity Checks:** Vulnerable to Core Count Mismatch (8 Hardware vs 7 Windows).
+- **Fix:** Implemented **CPUID Spoofing**. The Hypervisor intercepts `CPUID` instruction and lies to the Anti-Cheat, reporting 7 cores to match Windows.
+- **Timing:** Implemented **TSC Offsetting** to hide the latency of the interception (Time Warping).
+
+## Part 7: Setup & Debugging
+**User:** Can we automate the setup?
+**AI:** Created `src/loader/setup.cpp`.
+- Automatically detects cores.
+- Sets Registry keys.
+- Configures Bootloader (`bcdedit`).
+- Installs Driver.
+
+**User:** How do we debug?
+**AI:** Implemented a **Shared Memory Logger**.
+- The Hidden Core writes logs (`Log("Enemy Found")`) to a ring buffer.
+- The Overlay reads this buffer and displays it on the screen.
+
+---
+
+## Final Architecture Status
+- **Type:** Type-1 Hypervisor (Blue Pill).
+- **Method:** Asymmetric Multiprocessing (AMP).
+- **Capabilities:** 
+    - Full Memory R/W (DMA Emulation).
+    - Core Isolation (Invisible to OS).
+    - Anti-Cheat Evasion (CPUID Spoofing + TSC Offsetting).
+    - User Mode Overlay (Visuals).
