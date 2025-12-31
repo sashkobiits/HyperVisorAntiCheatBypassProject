@@ -1,0 +1,19 @@
+# PROJECT GOALS & ROADMAP
+
+## PHASE 1: MICROKERNEL ARCHITECTURE (CURRENT FOCUS)
+[ ] Decouple Logic from Core: The 'BOOTX64.EFI' should only contain the Hypervisor, VMM, and Scheduler.
+[ ] Dynamic Loading: Implement a mechanism to load external binary payloads (.EFI/Bin) from Windows into the Hidden Core at runtime.
+[ ] Memory Manager: A simple allocator (malloc/free) for the Hidden Core to manage memory for new processes.
+
+## PHASE 2: THE "EFI" PROCESS MODEL
+[ ] ELF/PE Loader: Ability to parse standard executable formats so we don't need raw shellcode.
+[ ] API Exports: The Hypervisor must expose an API (DrawRect, ReadMemory) that loaded EFIs can call (like syscalls).
+[ ] Process Isolation: Ensure if one cheat crashes (Divide by Zero), it doesn't crash the whole Hypervisor.
+
+## PHASE 3: WINDOWS CONTROL CENTER
+[ ] CLI Injector: A Windows command-prompt tool to send commands: `load wallhack.efi`, `unload aimbot.efi`.
+[ ] File System Bridge: Allow the Hidden Core to "request" files from the Windows disk via the Overlay.
+
+## PHASE 4: ADVANCED FEATURES
+[ ] Network Stack: Implement a raw TCP/IP stack on the Hidden Core to send radar data to a 2nd PC (DMA Card emulation).
+[ ] Lua Scripting: Embed a Lua VM so cheats can be written in text files instead of compiled C++.

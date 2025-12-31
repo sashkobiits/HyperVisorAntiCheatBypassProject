@@ -9,17 +9,39 @@ volatile BridgeData g_Data;
 // --- MAIN LOOP ---
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow) {
+    // 0. Attach Console for Debugging
+    AllocConsole();
+    FILE* fDummy;
+    freopen_s(&fDummy, "CONOUT$", "w", stdout);
+    std::cout << "[InputBridge] Starting..." << std::endl;
+
     // 1. Initialize Magic
     g_Data.Magic = MAGIC_SIGNATURE;
     g_Data.Keyboard.Head = 0;
     g_Data.Keyboard.Tail = 0;
     g_Data.ShowMenu = true;
+    g_Data.IsConnected = 0; // Reset Handshake
     
     // Get Screen Resolution
     g_Data.ScreenWidth = GetSystemMetrics(SM_CXSCREEN);
     g_Data.ScreenHeight = GetSystemMetrics(SM_CYSCREEN);
 
+    std::cout << "[InputBridge] Shared Memory Initialized. Waiting for Hypervisor..." << std::endl;
+
+    bool wasConnected = false;
+
     while (true) {
+        // --- HANDSHAKE CHECK ---
+        if (g_Data.IsConnected && !wasConnected) {
+            std::cout << "[SUCCESS] Hypervisor Connected!" << std::endl;
+            std::cout << "[DEBUG] Core VRAM Address: 0x" << std::hex << g_Data.DebugVramAddr << std::dec << std::endl;
+            wasConnected = true;
+        }
+        if (!g_Data.IsConnected && wasConnected) {
+             std::cout << "[WARNING] Hypervisor Connection Lost!" << std::endl;
+             wasConnected = false;
+        }
+
         // --- MOUSE INPUT ---
         POINT pt;
         if (GetCursorPos(&pt)) {

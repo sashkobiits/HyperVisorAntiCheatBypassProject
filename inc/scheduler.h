@@ -1,64 +1,62 @@
 #pragma once
-#include <ntddk.h>
+#include "shared.h"
 
-// --- Cooperative Scheduler for Hidden Core ---
+#define MAX_PROCESSES 16
 
-// High-resolution time function (RDTSC Wrapper)
-inline ULONG64 GetTime() {
-    return __rdtsc();
-}
+// A "Process" in our bare-metal OS is just a function pointer with some metadata.
+// In the future, this will hold the separate Page Table (CR3) for true isolation.
+typedef void (*EntryPoint_t)();
 
-// Convert Milliseconds to CPU Cycles (Approximate for 3GHz)
-// 1 ms = ~3,000,000 cycles
-#define MS_TO_CYCLES(ms) ((ms) * 3000000ULL)
-
-// Generic Job Interface
-struct Job {
-    bool IsActive;
-    ULONG64 NextRunTime;
-    ULONG64 IntervalCycles; // "DeltaTime" / Wait time
-    void (*Execute)(void);  // Function Pointer to logic
+struct Process {
+    bool Active;
+    char Name[32];
+    uint64_t BaseAddress;
+    uint32_t Size;
+    EntryPoint_t Entry;
+    // Context State (for preemptive multitasking later)
+    // uint64_t RSP, RIP, RFLAGS...
 };
 
-// The Scheduler Class (Simple C-style for Kernel)
 class Scheduler {
+private:
+    Process m_ProcessTable[MAX_PROCESSES];
+    int m_CurrentPid;
+
 public:
-    static const int MAX_JOBS = 16;
-    Job Jobs[MAX_JOBS];
-    int JobCount;
-
     void Init() {
-        JobCount = 0;
-        RtlZeroMemory(Jobs, sizeof(Jobs));
+        for(int i=0; i<MAX_PROCESSES; i++) m_ProcessTable[i].Active = false;
+        m_CurrentPid = 0;
     }
 
-    // Add a task to the loop
-    // intervalMs: How often to run (e.g., 16ms for 60Hz)
-    void AddJob(void (*func)(void), int intervalMs, bool startActive = false) {
-        if (JobCount >= MAX_JOBS) return;
-        Jobs[JobCount].Execute = func;
-        Jobs[JobCount].IntervalCycles = MS_TO_CYCLES(intervalMs);
-        Jobs[JobCount].IsActive = startActive;
-        Jobs[JobCount].NextRunTime = 0;
-        JobCount++;
-    }
-
-    // Call this inside the Hidden Core's infinite loop
-    void Update() {
-        ULONG64 current = GetTime();
-        
-        for (int i = 0; i < JobCount; i++) {
-            if (!Jobs[i].IsActive) continue;
-
-            if (current >= Jobs[i].NextRunTime) {
-                // Execute the Logic
-                Jobs[i].Execute();
+    bool RegisterProcess(const char* name, void* entryPoint, uint32_t size) {
+        for(int i=0; i<MAX_PROCESSES; i++) {
+            if (!m_ProcessTable[i].Active) {
+                m_ProcessTable[i].Active = true;
+                m_ProcessTable[i].Entry = (EntryPoint_t)entryPoint;
+                m_ProcessTable[i].Size = size;
+                m_ProcessTable[i].BaseAddress = (uint64_t)entryPoint;
                 
-                // Schedule next run (Non-blocking wait)
-                Jobs[i].NextRunTime = current + Jobs[i].IntervalCycles;
+                // Simple strncpy
+                for(int j=0; j<31; j++) {
+                    m_ProcessTable[i].Name[j] = name[j];
+                    if(name[j] == 0) break;
+                }
+                m_ProcessTable[i].Name[31] = 0;
+                
+                return true;
+            }
+        }
+        return false; // Table full
+    }
+
+    void RunAll() {
+        // Cooperative Scheduler: Run one update tick for every active process
+        for(int i=0; i<MAX_PROCESSES; i++) {
+            if (m_ProcessTable[i].Active && m_ProcessTable[i].Entry) {
+                m_ProcessTable[i].Entry();
             }
         }
     }
-};
 
-extern Scheduler g_Scheduler;
+    Process* GetProcessTable() { return m_ProcessTable; }
+};

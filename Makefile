@@ -16,27 +16,27 @@ CFLAGS = -I. -Iinc -I$(EFI_INC) -I$(EFI_INC_ARCH) \
          -fno-stack-protector -fpic -fshort-wchar -mno-red-zone \
          -DEFI_FUNCTION_WRAPPER -DGNU_EFI_USE_MS_ABI -O2
 
-CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti -std=c++17
+CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti -std=c++17 -fpermissive
 
 LDFLAGS = -nostdlib -znocombreloc -T $(EFI_LDS) -shared \
           -Bsymbolic -L$(EFI_LIB) $(EFI_CRT0)
 
 # Source Files
-# 1. Bootloader Entry
-SRCS_C = src/boot/efi_main.c
+# 1. Bootloader Entry (Now C++)
+SRCS_CXX_BOOT = src/boot/efi_main.cpp
 
 # 2. Hypervisor Core (VMM)
 SRCS_CXX_VMM = src/vmm.cpp src/vmexit.cpp src/ept.cpp src/vmcs.cpp src/apic.cpp
 
 # 3. Cheat Logic (Hidden Core)
-SRCS_CXX_CHEAT = src/cheat/hidden_core.cpp src/cheat/dma_api.cpp src/cheat/wallhack.cpp \
+SRCS_CXX_CHEAT = src/cheat/hidden_core.cpp src/cheat/dma_api.cpp \
                  src/cheat/memory.cpp src/cheat/console.cpp
 
 # Combine all sources
-SRCS_CXX = $(SRCS_CXX_VMM) $(SRCS_CXX_CHEAT)
+SRCS_CXX = $(SRCS_CXX_BOOT) $(SRCS_CXX_VMM) $(SRCS_CXX_CHEAT)
 
 # Object Files
-OBJS = $(SRCS_C:.c=.o) $(SRCS_CXX:.cpp=.o)
+OBJS = $(SRCS_CXX:.cpp=.o)
 
 TARGET = BOOTX64.EFI
 SO_TARGET = main.so
@@ -50,8 +50,9 @@ $(TARGET): $(SO_TARGET)
 $(SO_TARGET): $(OBJS)
 	$(LD) $(LDFLAGS) $(OBJS) -o $@ -lgnuefi -lefi
 
-%.o: %.c
-	$(CC) $(CFLAGS) -c $< -o $@
+# Removed C rule
+# %.o: %.c
+# 	$(CC) $(CFLAGS) -c $< -o $@
 
 %.o: %.cpp
 	$(CXX) $(CXXFLAGS) -c $< -o $@
